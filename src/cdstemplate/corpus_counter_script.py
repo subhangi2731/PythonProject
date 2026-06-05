@@ -1,67 +1,66 @@
-"""An example of a script you can run. It tokenizes an folder of input documents and
-writes the corpus counts to a user-specified CSV file
-"""
-
-# Import modules, functions and classes from external libraries
 import argparse
 import logging
+import re
+from collections import Counter
 from pathlib import Path
 
-# Import the code from this project needed for this script
-from cdstemplate import word_count, utils
+import pandas as pd
 
-logger = logging.getLogger(__name__)
+
+def tokenize(text: str, pattern: str = r"\s") -> list[str]:
+    return [token for token in re.split(pattern, text) if token]
+
+
+class CorpusCounter:
+    def __init__(self, case_insensitive: bool = False, tokenization_pattern: str = r"\s"):
+        self.doc_counter = 0
+        self.case_insensitive = case_insensitive
+        self.tokenization_pattern = tokenization_pattern
+        self.token_counter = Counter()
+
+    def add_tokenized_doc(self, tokens: list[str]):
+        self.token_counter.update(tokens)
+
+    def add_doc(self, document: str):
+        self.doc_counter += 1
+        tokens = tokenize(document, pattern=self.tokenization_pattern)
+
+        if self.case_insensitive:
+            tokens = [token.lower() for token in tokens]
+
+        self.add_tokenized_doc(tokens)
+
+    def get_token_count(self, token: str) -> int:
+        return self.token_counter[token]
+
+    def get_token_counts_as_dataframe(self):
+        return pd.DataFrame(
+            sorted(self.token_counter.items()),
+            columns=["token", "count"]
+        )
+
+    def save_token_counts(self, output_path):
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        self.get_token_counts_as_dataframe().to_csv(output_path, index=False)
+
+
+def get_top_n_words(word_counts: dict[str, int], n: int) -> list[tuple[str, int]]:
+    if n <= 0:
+        return []
+
+    return sorted(word_counts.items(), key=lambda item: item[1], reverse=True)[:n]
 
 
 def main_cli():
-    """A wrapper function that defines command line arguments and help messages for
-    when the user wants run this module's code as a script.
-    """
-    # The argument parser gives nice ways to include help message and specify which arguments
-    # are required or optional, see https://docs.python.org/3/library/argparse.html#prog for usage instructions
-    parser = argparse.ArgumentParser(description="A script to generate counts of tokens in a corpus")
-
-    parser.add_argument("csv", help="Path to the output CSV storing token counts. Required.")
-
-    parser.add_argument(
-        "document_dir",
-        type=Path,
-        help="Path to folder containing raw .txt documents that make up the corpus. Required.",
-    )
-    parser.add_argument(
-        "--case-insensitive",
-        "-c",
-        action="store_true",
-        help="Default is to have case sensitive tokenization. Use this flag to make the token counting case insensitive. Optional.",
-    )
-
+    parser = argparse.ArgumentParser()
+    parser.add_argument("input_file")
+    parser.add_argument("output_file")
     args = parser.parse_args()
-    utils.configure_logging()
-    logger.info("Command line arguments: %s", args)
-    main(args.csv, args.document_dir, args.case_insensitive)
 
+    logging.basicConfig(level=logging.INFO)
 
-def main(csv_out, document_dir, case_insensitive=False):
-    """Determine cumulative word counts for a list of documents and write the results to a CSV file
-
-    :param csv_out: output CSV file path
-    :type csv_out: str or Path
-    :param document_dir: Path to folder containing .txt files
-    :type document_dir: Path
-    :param case_insensitive: Set to True to lowercase all words in cumulative counts, defaults to False
-    :type case_insensitive: bool, optional
-    """
-    documents = Path(document_dir).glob("*.txt")
-    cc = word_count.CorpusCounter(case_insensitive=case_insensitive)
-    for i, doc in enumerate(documents):
-        if i % 2 == 0:
-            logger.info("Tokenizing document number %s: %s", i, doc)
-        cc.add_doc(Path(doc).read_text())
-
-    cc.save_token_counts(csv_out)
-
-
-# The entry point of your script - if a user runs it from the command line, for example using `python -m <package>.<module>`
-# or `python <script_path>.py`, this is what will be run.
-if __name__ == "__main__":
-    main_cli()
+    counter = CorpusCounter(case_insensitive=True)
+    input_text = Path(args.input_file).read_text()
+    counter.add_doc(input_text)
+    counter.save_token_counts(args.output_file)
