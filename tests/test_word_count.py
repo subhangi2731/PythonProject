@@ -4,7 +4,8 @@ In pytest, each individual test is a python function that starts with `test`.
 """
 
 # Import your library for testing
-from cdstemplate import word_count
+from cdstemplate import corpus_counter_script as word_count
+from cdstemplate.corpus_counter_script import get_top_n_words
 
 
 def test_tokenize_document():
@@ -106,3 +107,23 @@ def test_corpus_counter_save_csv(tmp_path):
     assert my_csv.is_file()
     expected_csv = "token,count\na,2\nb,1\nc,1\nx,1\ny,1\nz,1\n"
     assert my_csv.read_text() == expected_csv
+
+
+def test_get_top_n_words_returns_most_frequent_words():
+    word_counts = {
+        "apple": 5,
+        "banana": 2,
+        "orange": 8,
+        "grape": 1,
+    }
+
+    result = get_top_n_words(word_counts, 2)
+
+    assert result == [("orange", 8), ("apple", 5)]
+
+
+def test_get_top_n_words_returns_empty_list_for_zero_or_negative_n():
+    word_counts = {"apple": 5, "banana": 2}
+
+    assert get_top_n_words(word_counts, 0) == []
+    assert get_top_n_words(word_counts, -1) == []
